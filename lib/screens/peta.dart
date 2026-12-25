@@ -15,6 +15,7 @@ class PetaScreen extends StatefulWidget {
 
 class _PetaScreenState extends State<PetaScreen> {
   final mapKey = GlobalKey<MapViewState>();
+  double _rot = 0;
   AppState get app => widget.app;
 
   Future<void> _gps() async {
@@ -31,7 +32,7 @@ class _PetaScreenState extends State<PetaScreen> {
   @override
   Widget build(BuildContext context) {
     return Stack(children: [
-      Positioned.fill(child: MapView(key: mapKey, app: app)),
+      Positioned.fill(child: MapView(key: mapKey, app: app, onRotate: (r) => setState(() => _rot = r))),
       SafeArea(
         child: AnimatedBuilder(
           animation: app,
@@ -54,8 +55,10 @@ class _PetaScreenState extends State<PetaScreen> {
                 _sos(),
                 const Spacer(),
                 Column(children: [
+                  CompassButton(rotation: _rot, onTap: () => mapKey.currentState?.northUp()),
                   _tool(Icons.my_location, 'Lokasi saya', _gps, active: app.gpsActive),
                   _tool(Icons.route, 'Lihat seluruh jalur', () => mapKey.currentState?.showRoute()),
+                  _tool(Icons.fit_screen, 'Lihat seluruh peta & keterangan', () => mapKey.currentState?.showWholeMap()),
                   _tool(Icons.add, 'Perbesar', () => mapKey.currentState?.zoom(1.5)),
                   _tool(Icons.remove, 'Perkecil', () => mapKey.currentState?.zoom(1 / 1.5)),
                 ]),

@@ -46,7 +46,8 @@ class Segment {
 class RoutePoi {
   final String name;
   final double a; // metres along the route
-  RoutePoi(this.name, this.a);
+  final String type;
+  RoutePoi(this.name, this.a, [this.type = '']);
 }
 
 class AlongResult {
@@ -122,6 +123,9 @@ class Mountain {
   final String id, name, summitName, booking, attribution, note;
   final double x0, y0, px;
   final int w, h, gw, gh, gf;
+  /// The basemap image includes a printed frame (title, legend) around the map:
+  /// [ox], [oy] is where the map area starts inside it, [fw] x [fh] its full size.
+  final int ox, oy, fw, fh;
   final LL summit;
   final double summitEle;
   final List<String> routeNames;
@@ -145,6 +149,10 @@ class Mountain {
     required this.gw,
     required this.gh,
     required this.gf,
+    required this.ox,
+    required this.oy,
+    required this.fw,
+    required this.fh,
     required this.summit,
     required this.summitEle,
     required this.routeNames,
@@ -156,18 +164,20 @@ class Mountain {
 
   String get basemapAsset => 'assets/mountains/$id/base.jpg';
 
-  /// Map pixel position of a coordinate on the basemap.
-  double toX(double lon) => (lon - x0) / px;
-  double toY(double lat) => (y0 - lat) / px;
+  /// Position of a coordinate on the basemap image (frame included).
+  double toX(double lon) => (lon - x0) / px + ox;
+  double toY(double lat) => (y0 - lat) / px + oy;
+  double _mx(double lon) => (lon - x0) / px;
+  double _my(double lat) => (y0 - lat) / px;
 
   bool contains(LL p) {
-    final x = toX(p.lon), y = toY(p.lat);
+    final x = _mx(p.lon), y = _my(p.lat);
     return x >= 0 && y >= 0 && x < w && y < h;
   }
 
   /// Ground elevation from the DEM (bilinear), or null outside the map.
   double? elevation(LL p) {
-    final gx = toX(p.lon) / gf, gy = toY(p.lat) / gf;
+    final gx = _mx(p.lon) / gf, gy = _my(p.lat) / gf;
     if (gx < 0 || gy < 0 || gx >= gw - 1 || gy >= gh - 1) return null;
     final x = gx.floor(), y = gy.floor();
     final fx = gx - x, fy = gy - y;
@@ -218,10 +228,10 @@ class Mountain {
         if (p.type == 'viewpoint') continue;
         if (p.type == 'peak' && !RegExp(r'Kenteng|Syarief|Triangulasi').hasMatch(p.name)) continue;
         final al = route.along(p.ll);
-        if (al.d < 80) list.add(RoutePoi(p.name.replaceAll(numRe, '').trim(), al.a));
+        if (al.d < 80) list.add(RoutePoi(p.name.replaceAll(numRe, '').trim(), al.a, p.type));
       }
       list.sort((x, y) => x.a.compareTo(y.a));
-      if (list.isEmpty || route.lenM - list.last.a > 60) list.add(RoutePoi(summitName, route.lenM));
+      if (list.isEmpty || route.lenM - list.last.a > 60) list.add(RoutePoi(summitName, route.lenM, 'peak'));
       route.pois = list;
       routes[n] = route;
     }
@@ -241,6 +251,10 @@ class Mountain {
       gw: meta['gw'] as int,
       gh: meta['gh'] as int,
       gf: meta['gf'] as int,
+      ox: (meta['ox'] ?? 0) as int,
+      oy: (meta['oy'] ?? 0) as int,
+      fw: (meta['fw'] ?? meta['W']) as int,
+      fh: (meta['fh'] ?? meta['H']) as int,
       summit: LL(d(s[0]), d(s[1])),
       summitEle: d(s[2]),
       routeNames: names,
