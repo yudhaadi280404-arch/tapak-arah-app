@@ -185,16 +185,14 @@ class _Overlay extends CustomPainter {
       if (scale < 0.35 && q.type != 'camp_site') continue;
       switch (q.type) {
         case 'camp_site':
-          canvas.drawCircle(c, 5.5 * km, fill..color = C.lime);
-          canvas.drawCircle(c, 5.5 * km, ring..strokeWidth = 1.6 * km);
+          _hut(canvas, c, 10 * km, C.lime);
         case 'drinking_water':
           canvas.drawCircle(c, 5 * km, fill..color = const Color(0xFF38BDF8));
           canvas.drawCircle(c, 5 * km, ring..strokeWidth = 1.6 * km);
         case 'alpine_hut':
         case 'shelter':
         case 'information':
-          canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: c, width: 9 * km, height: 9 * km), Radius.circular(2 * km)),
-              fill..color = C.charcoal);
+          _hut(canvas, c, 10 * km, C.charcoal);
         default:
           break;
       }
@@ -224,6 +222,35 @@ class _Overlay extends CustomPainter {
       canvas.drawCircle(c, 9 * k, fill..color = C.charcoal);
       canvas.drawCircle(c, 9 * k, Paint()..style = PaintingStyle.stroke..color = C.lime..strokeWidth = 3.5 * k);
     }
+  }
+
+  /// A simple shelter (pos): a roof on two posts, with a white halo.
+  void _hut(Canvas canvas, Offset c, double s, Color roofColor) {
+    final roof = Path()
+      ..moveTo(c.dx - 1.05 * s, c.dy - 0.1 * s)
+      ..lineTo(c.dx, c.dy - 1.0 * s)
+      ..lineTo(c.dx + 1.05 * s, c.dy - 0.1 * s)
+      ..close();
+    final body = Path()
+      ..addRect(Rect.fromLTWH(c.dx - 0.72 * s, c.dy - 0.1 * s, 0.26 * s, 0.95 * s))
+      ..addRect(Rect.fromLTWH(c.dx + 0.46 * s, c.dy - 0.1 * s, 0.26 * s, 0.95 * s))
+      ..addRect(Rect.fromLTWH(c.dx - 0.95 * s, c.dy + 0.78 * s, 1.9 * s, 0.2 * s));
+    final halo = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round
+      ..color = Colors.white
+      ..strokeWidth = 0.45 * s;
+    canvas.drawPath(roof, halo);
+    canvas.drawPath(body, halo);
+    canvas.drawPath(body, Paint()..color = C.charcoal);
+    canvas.drawPath(roof, Paint()..color = roofColor);
+    canvas.drawPath(
+        roof,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeJoin = StrokeJoin.round
+          ..color = C.charcoal
+          ..strokeWidth = 0.16 * s);
   }
 
   void _label(Canvas canvas, Offset at, String text, double k) {

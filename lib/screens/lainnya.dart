@@ -166,7 +166,7 @@ class LainnyaScreen extends StatelessWidget {
     showAboutDialog(
       context: context,
       applicationName: 'Tapak Arah',
-      applicationVersion: '0.1.1',
+      applicationVersion: '0.1.2',
       children: [
         Text(app.mountain!.attribution),
         const SizedBox(height: 8),
