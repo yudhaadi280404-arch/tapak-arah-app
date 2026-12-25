@@ -1,0 +1,60 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.27.4'
+          channel: stable
+          cache: true
+
+      - name: Generate Android project
+        run: |
+          flutter create --org io.github.yudhaadi280404_arch --project-name tapak_arah --platforms android --no-pub .
+          rm -rf test
+          python3 tool/patch_android.py
+
+      - name: Use the shared test signing key
+        run: mkdir -p ~/.android && cp tool/debug.keystore ~/.android/debug.keystore
+
+      - run: flutter pub get
+
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Build APK
+        run: |
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk TapakArah-${{ github.run_number }}.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TapakArah-${{ github.run_number }}
+          path: TapakArah-${{ github.run_number }}.apk
+
+      - name: Publish as a GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Tapak Arah build ${{ github.run_number }}
+          body: |
+            APK uji coba Tapak Arah (Flutter). Unduh file .apk di bawah, buka di HP Android, lalu instal.
+            Commit: ${{ github.sha }}
+          files: TapakArah-${{ github.run_number }}.apk
+          make_latest: true
