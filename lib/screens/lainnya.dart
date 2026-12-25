@@ -25,7 +25,7 @@ class LainnyaScreen extends StatelessWidget {
               _item(Icons.download_done, 'Peta offline', '${app.mountain!.name} tersimpan di aplikasi', () => _soon(context)),
               _item(Icons.contact_phone, 'Kontak darurat', 'Basecamp, Balai TN, SAR, keluarga', () => _soon(context)),
               _item(Icons.health_and_safety, 'Panduan keselamatan', 'Hipotermia, tersesat, badai, P3K', () => _soon(context)),
-              _item(Icons.info_outline, 'Tentang & sumber data', 'OpenStreetMap, DEMNAS BIG', () => _about(context)),
+              _item(Icons.info_outline, 'Tentang & sumber data', 'OpenStreetMap, DEMNAS BIG, Open-Meteo', () => _about(context)),
             ]),
             const SizedBox(height: 14),
             _simulation(context),
@@ -166,7 +166,7 @@ class LainnyaScreen extends StatelessWidget {
     showAboutDialog(
       context: context,
       applicationName: 'Tapak Arah',
-      applicationVersion: '0.2.0',
+      applicationVersion: '0.3.0',
       children: [
         Text(app.mountain!.attribution),
         const SizedBox(height: 8),

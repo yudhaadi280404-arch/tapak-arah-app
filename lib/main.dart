@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'screens/cuaca.dart';
 import 'screens/lainnya.dart';
+import 'screens/persiapan.dart';
 import 'screens/peta.dart';
 import 'screens/rekam.dart';
 import 'state.dart';
@@ -56,14 +58,8 @@ class _TapakArahState extends State<TapakArah> {
               child: IndexedStack(index: tab, children: [
                 PetaScreen(app: app),
                 RekamScreen(app: app, openMap: () => _go(0)),
-                const SoonScreen(
-                    title: 'Cuaca',
-                    icon: Icons.cloud_outlined,
-                    text: 'Prakiraan basecamp & puncak, peringatan hujan petir dan angin kencang.'),
-                const SoonScreen(
-                    title: 'Persiapan',
-                    icon: Icons.checklist,
-                    text: 'Daftar perlengkapan Tektok / 2H1M / 3H2M dan kirim rencana pendakian ke keluarga.'),
+                CuacaScreen(app: app),
+                PersiapanScreen(app: app),
                 LainnyaScreen(app: app, openMap: () => _go(0)),
               ]),
             ),
