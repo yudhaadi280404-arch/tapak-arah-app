@@ -229,10 +229,11 @@ class RekamScreen extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         child: Row(children: [
           Expanded(
+              flex: 10,
               child: BigButton(paused ? 'Lanjut' : 'Jeda',
                   icon: paused ? Icons.play_arrow : Icons.pause, onTap: paused ? app.resumeRecording : app.pauseRecording)),
           const SizedBox(width: 10),
-          Expanded(child: BigButton('Tandai', icon: Icons.flag, onTap: () => _mark(context))),
+          Expanded(flex: 10, child: BigButton('Tandai', icon: Icons.flag, onTap: () => _mark(context))),
           const SizedBox(width: 10),
           Expanded(flex: 13, child: BigButton('Selesai & simpan', primary: true, onTap: () => _finish(context))),
         ]),
@@ -353,6 +354,10 @@ class _Profile extends CustomPainter {
     var acc = 0.0;
     line.moveTo(0, y(pts.first.ele));
     for (var i = 1; i < pts.length; i++) {
+      if (app.gaps.contains(i)) {
+        line.moveTo(x(acc), y(pts[i].ele));
+        continue;
+      }
       acc += distM(pts[i - 1].ll, pts[i].ll);
       line.lineTo(x(acc), y(pts[i].ele));
     }

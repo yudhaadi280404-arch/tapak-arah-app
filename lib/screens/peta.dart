@@ -71,6 +71,23 @@ class _PetaScreenState extends State<PetaScreen> {
   Widget _topCard() {
     final n = app.nav;
     final r = app.route!;
+    if (app.outsideMap) {
+      final d = app.distToStart;
+      return Box(
+        color: C.charcoal,
+        child: Row(children: [
+          const Icon(Icons.travel_explore, color: C.lime, size: 30),
+          const SizedBox(width: 12),
+          Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Di luar area peta', style: t(12, color: C.muted)),
+            Text('${app.mountain!.name.replaceFirst('Gunung ', '')} via ${r.name}', style: h(22)),
+            Text(d == null ? 'Navigasi aktif saat Anda tiba di area gunung'
+                : '±${fmtKm(d)} ke basecamp ${r.name} (garis lurus)', style: t(13.5, color: const Color(0xFFD1D5DB))),
+          ])),
+        ]),
+      );
+    }
     if (n == null) {
       return Box(
         color: C.charcoal,

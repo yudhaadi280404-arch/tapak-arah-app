@@ -121,6 +121,8 @@ class _Overlay extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final m = app.mountain!;
     final k = 1 / scale.clamp(0.15, 4.0); // keep strokes the same size on screen
+    final z = (scale / 0.8).clamp(0.45, 1.0); // markers shrink when zoomed far out
+    final km = k * z;
     Offset o(LL p) => Offset(m.toX(p.lon), m.toY(p.lat));
     Path path(List<LL> l) {
       final p = Path()..moveTo(o(l.first).dx, o(l.first).dy);
@@ -158,9 +160,18 @@ class _Overlay extends CustomPainter {
     if (shown != null && shown.length > 1) {
       canvas.drawPath(path(shown.map((e) => e.ll).toList()), stroke..color = const Color(0xFF7C3AED)..strokeWidth = 3.5 * k);
     }
-    // Current recording
+    // Current recording, broken where the track has gaps
     if (app.track.length > 1) {
-      canvas.drawPath(path(app.track.map((e) => e.ll).toList()), stroke..color = C.blue..strokeWidth = 3.5 * k);
+      final tp = Path();
+      for (var i = 0; i < app.track.length; i++) {
+        final v = o(app.track[i].ll);
+        if (i == 0 || app.gaps.contains(i)) {
+          tp.moveTo(v.dx, v.dy);
+        } else {
+          tp.lineTo(v.dx, v.dy);
+        }
+      }
+      canvas.drawPath(tp, stroke..color = C.blue..strokeWidth = 3.5 * k);
     }
 
     // Stops
@@ -171,17 +182,19 @@ class _Overlay extends CustomPainter {
       ..strokeWidth = 2 * k;
     for (final q in m.pois) {
       final c = o(q.ll);
+      if (scale < 0.35 && q.type != 'camp_site') continue;
       switch (q.type) {
         case 'camp_site':
-          canvas.drawCircle(c, 5.5 * k, fill..color = C.lime);
-          canvas.drawCircle(c, 5.5 * k, ring);
+          canvas.drawCircle(c, 5.5 * km, fill..color = C.lime);
+          canvas.drawCircle(c, 5.5 * km, ring..strokeWidth = 1.6 * km);
         case 'drinking_water':
-          canvas.drawCircle(c, 5 * k, fill..color = Colors.white);
-          canvas.drawCircle(c, 5 * k, ring);
+          canvas.drawCircle(c, 5 * km, fill..color = const Color(0xFF38BDF8));
+          canvas.drawCircle(c, 5 * km, ring..strokeWidth = 1.6 * km);
         case 'alpine_hut':
         case 'shelter':
         case 'information':
-          canvas.drawRect(Rect.fromCenter(center: c, width: 9 * k, height: 9 * k), fill..color = C.charcoal);
+          canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: c, width: 9 * km, height: 9 * km), Radius.circular(2 * km)),
+              fill..color = C.charcoal);
         default:
           break;
       }

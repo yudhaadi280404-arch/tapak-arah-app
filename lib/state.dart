@@ -108,6 +108,8 @@ class AppState extends ChangeNotifier {
   RecState rec = RecState.idle;
   final List<TrackPt> track = [];
   final List<Waypoint> waypoints = [];
+  /// Indexes in [track] where a new piece starts (not joined to the point before).
+  final List<int> gaps = [];
   DateTime? recStart;
   Duration _elapsedBefore = Duration.zero;
   DateTime? _segStart;
@@ -138,7 +140,10 @@ class AppState extends ChangeNotifier {
   // ---------------- GPS ----------------
 
   Future<String?> startGps() async {
-    if (simulating) stopSimulation();
+    if (simulating) {
+      stopSimulation();
+      _resetPosition();
+    }
     if (!await Geolocator.isLocationServiceEnabled()) {
       return 'Lokasi (GPS) di HP masih mati. Nyalakan dulu di pengaturan cepat.';
     }
@@ -181,6 +186,22 @@ class AppState extends ChangeNotifier {
 
   bool get gpsActive => _gpsSub != null;
 
+  /// Forget the last fix, e.g. when switching between simulation and real GPS,
+  /// so the recording does not draw a jump between the two.
+  void _resetPosition() {
+    pos = null;
+    accuracy = null;
+    ele = null;
+    _breakNext = true;
+  }
+
+  bool _breakNext = false;
+
+  bool get outsideMap => pos != null && mountain != null && !mountain!.contains(pos!);
+
+  /// Straight-line distance to the start of the selected route.
+  double? get distToStart => (pos == null || route == null) ? null : distM(pos!, route!.line.first);
+
   void stopGps() {
     _gpsSub?.cancel();
     _gpsSub = null;
@@ -191,7 +212,7 @@ class AppState extends ChangeNotifier {
     pos = p;
     accuracy = acc;
     posTime = t;
-    ele = m?.elevation(p) ?? alt;
+    ele = (m != null && m.contains(p)) ? (m.elevation(p) ?? alt) : alt;
     gpsWeak = acc > 30;
     final where = (m != null && !m.contains(p)) ? 'Di luar area peta ${m.name}' : null;
     gpsStatus = where ?? (simulated ? 'Simulasi' : 'GPS ±${acc.round()} m');
@@ -201,7 +222,7 @@ class AppState extends ChangeNotifier {
 
   NavInfo? get nav {
     final r = route, p = pos;
-    if (r == null || p == null) return null;
+    if (r == null || p == null || outsideMap) return null;
     final al = r.along(p);
     final a = al.a;
     RoutePoi? next;
@@ -232,7 +253,10 @@ class AppState extends ChangeNotifier {
   // ---------------- Simulation ----------------
 
   void startSimulation() {
-    stopGps();
+    if (gpsActive) {
+      stopGps();
+      _resetPosition();
+    }
     simulating = true;
     simLost = false;
     _simA = 0;
@@ -312,6 +336,8 @@ class AppState extends ChangeNotifier {
     }
     track.clear();
     waypoints.clear();
+    gaps.clear();
+    _breakNext = false;
     recDist = recGain = recLoss = 0;
     recMoving = Duration.zero;
     _eleRef = null;
@@ -324,7 +350,7 @@ class AppState extends ChangeNotifier {
     _sink!.writeln(jsonEncode({'start': recStart!.millisecondsSinceEpoch, 'route': routeName}));
     if (!simulating) _listen(background: true);
     _startTick();
-    if (pos != null && (accuracy ?? 99) <= 35) {
+    if (pos != null && (accuracy ?? 99) <= 35 && posTime != null && DateTime.now().difference(posTime!).inSeconds < 20) {
       _addPoint(TrackPt(pos!.lat, pos!.lon, ele ?? 0, DateTime.now()));
     }
     notifyListeners();
@@ -360,9 +386,21 @@ class AppState extends ChangeNotifier {
       final last = track.last;
       final dm = distM(last.ll, p.ll);
       if (dm < 3) return; // ignore GPS jitter while standing still
-      recDist += dm;
       final dt = p.time.difference(last.time);
-      if (dt.inSeconds > 0 && dm / dt.inSeconds > 0.25 && dt.inSeconds < 120) recMoving += dt;
+      final secs = dt.inMilliseconds / 1000;
+      // A jump no hiker can make (source switched, or a wild GPS fix):
+      // start a new piece of track instead of counting it.
+      final jump = _breakNext || dm > 2000 || (secs > 0 && dm / secs > 15 && dm > 150);
+      _breakNext = false;
+      if (jump) {
+        track.add(p);
+        gaps.add(track.length - 1);
+        _eleRef = p.ele;
+        _sink?.writeln(jsonEncode({'gap': 1, ...p.toJson()}));
+        return;
+      }
+      recDist += dm;
+      if (secs > 0 && dm / secs > 0.25 && secs < 120) recMoving += dt;
     }
     // Climb with a 4 m dead band so noise does not inflate the total.
     _eleRef ??= p.ele;
@@ -401,7 +439,7 @@ class AppState extends ChangeNotifier {
       final stamp = recStart!.toIso8601String().replaceAll(':', '-').split('.').first;
       final file = '${d.path}/tapakarah_$stamp.gpx';
       final title = '${mountain?.name ?? 'Pendakian'} via $routeName';
-      await File(file).writeAsString(toGpx(title, track, waypoints));
+      await File(file).writeAsString(toGpx(title, track, waypoints, gaps));
       sum = TripSummary(file, title, recStart!, end, recDist, recGain, recLoss, waypoints.length, recMoving);
       history.insert(0, sum);
       await _saveHistory();
@@ -423,6 +461,7 @@ class AppState extends ChangeNotifier {
     if (await cur.exists()) await cur.delete();
     track.clear();
     waypoints.clear();
+    gaps.clear();
     rec = RecState.idle;
     recStart = null;
     if (gpsActive) _listen(background: false);
@@ -444,6 +483,7 @@ class AppState extends ChangeNotifier {
       for (final l in lines.skip(1)) {
         final j = jsonDecode(l) as Map<String, dynamic>;
         if (j.containsKey('pause')) continue;
+        if (j.containsKey('gap')) _breakNext = true;
         final p = TrackPt.fromJson(j);
         if (j.containsKey('wpt')) {
           waypoints.add(Waypoint(j['wpt'] as String, p));
@@ -452,9 +492,13 @@ class AppState extends ChangeNotifier {
         }
       }
       track.clear();
+      gaps.clear();
+      final sink = _sink;
+      _sink = null; // do not write the restored points twice
       for (final p in pts) {
         _addPoint(p);
       }
+      _sink = sink;
       _elapsedBefore = pts.isEmpty ? Duration.zero : pts.last.time.difference(recStart!);
       rec = RecState.paused;
       _sink = cur.openWrite(mode: FileMode.append);
@@ -502,7 +546,7 @@ class AppState extends ChangeNotifier {
 
 String _esc(String s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
-String toGpx(String title, List<TrackPt> pts, List<Waypoint> wpts) {
+String toGpx(String title, List<TrackPt> pts, List<Waypoint> wpts, [List<int> gaps = const []]) {
   final b = StringBuffer()
     ..writeln('<?xml version="1.0" encoding="UTF-8"?>')
     ..writeln('<gpx version="1.1" creator="Tapak Arah" xmlns="http://www.topografix.com/GPX/1/1">')
@@ -512,7 +556,9 @@ String toGpx(String title, List<TrackPt> pts, List<Waypoint> wpts) {
         '<time>${w.pt.time.toUtc().toIso8601String()}</time><name>${_esc(w.name)}</name></wpt>');
   }
   b.writeln('  <trk><name>${_esc(title)}</name><trkseg>');
-  for (final p in pts) {
+  for (var i = 0; i < pts.length; i++) {
+    final p = pts[i];
+    if (gaps.contains(i)) b.writeln('  </trkseg><trkseg>');
     b.writeln('    <trkpt lat="${p.lat.toStringAsFixed(6)}" lon="${p.lon.toStringAsFixed(6)}"><ele>${p.ele.toStringAsFixed(1)}</ele>'
         '<time>${p.time.toUtc().toIso8601String()}</time></trkpt>');
   }
